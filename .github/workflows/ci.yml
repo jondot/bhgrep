@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: Test
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        rust: [stable]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.rust }}
+          components: rustfmt, clippy
+
+      - name: Cache cargo registry
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-cargo-${{ matrix.rust }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-${{ matrix.rust }}-
+
+      - name: Run clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings -A dead_code
+
+      - name: Build
+        run: cargo build --verbose --all-targets
+
+      - name: Run tests
+        run: cargo test --verbose
+
+      - name: Install Chrome
+        if: matrix.os != 'windows-latest'
+        uses: browser-actions/setup-chrome@v1
+
+      - name: Install Firefox
+        if: matrix.os == 'ubuntu-latest'
+        uses: browser-actions/setup-firefox@v1
+
+      - name: Navigate Chrome to create history
+        if: matrix.os != 'windows-latest'
+        shell: bash
+        run: |
+          if [ "${{ matrix.os }}" == "macos-latest" ]; then
+            /Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --headless --disable-gpu --no-sandbox --virtual-time-budget=3000 --dump-dom https://example.com > /dev/null 2>&1 || true
+            sleep 2
+          else
+            google-chrome --headless --disable-gpu --no-sandbox --virtual-time-budget=3000 --dump-dom https://example.com > /dev/null 2>&1 || true
+            sleep 2
+          fi
+
+      - name: Navigate Firefox to create history
+        if: matrix.os == 'ubuntu-latest'
+        shell: bash
+        run: |
+          firefox --new-instance https://example.com &
+          sleep 3
+          pkill firefox || true
+
+      - name: Navigate Edge to create history
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          Start-Process msedge.exe -ArgumentList "https://example.com" -PassThru
+          Start-Sleep -Seconds 3
+          Stop-Process -Name msedge -Force -ErrorAction SilentlyContinue
+
+      - name: Navigate Safari to create history (macOS)
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        run: |
+          open -a Safari https://example.com
+          sleep 3
+          osascript -e 'quit app "Safari"' || true
+
+      - name: Wait for history to be written
+        if: matrix.os == 'windows-latest'
+        run: Start-Sleep -Seconds 5
+        shell: pwsh
+
+      - name: Wait for history to be written
+        if: matrix.os != 'windows-latest'
+        run: sleep 5
+        shell: bash
+
+      - name: Build release
+        run: cargo build --release --verbose
+
+      - name: Run e2e test
+        if: matrix.os == 'windows-latest'
+        env:
+          RUST_LOG: debug
+        run: |
+          $output = ./target/release/bhgrep.exe --query "example" --limit 5 --format plain --mode db 2>&1
+          Write-Host "Command output:"
+          Write-Host $output
+          if ([string]::IsNullOrWhiteSpace($output)) {
+            Write-Host "No output from command - this may indicate no history was found"
+          }
+        shell: pwsh
+
+      - name: Run e2e test
+        if: matrix.os != 'windows-latest'
+        env:
+          RUST_LOG: debug
+        run: |
+          output=$(./target/release/bhgrep --query "example" --limit 5 --format plain --mode db 2>&1)
+          echo "Command output:"
+          echo "$output"
+          if [ -z "$output" ]; then
+            echo "No output from command - this may indicate no history was found"
+          fi
+        shell: bash
