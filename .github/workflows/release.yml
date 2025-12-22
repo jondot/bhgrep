@@ -7,8 +7,7 @@ name: Release
 # Project-specific variables - customize these for your project
 # Note: TAG_PATTERN in the 'on' section must be static (no expressions allowed)
 env:
-  BINARY_NAME: bhgrep
-  RUST_TOOLCHAIN: stable
+  BINARY_NAME: mcp-tap
 
 on:
   push:
@@ -22,6 +21,9 @@ jobs:
   build:
     name: Build ${{ matrix.target }}
     runs-on: ${{ matrix.os }}
+    env:
+      # Project-specific: customize the Rust toolchain version (e.g., "stable", "1.75.0", "nightly")
+      RUST_TOOLCHAIN: stable
     strategy:
       fail-fast: false
       matrix:
@@ -70,7 +72,9 @@ jobs:
         shell: bash
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@${{ env.RUST_TOOLCHAIN }}
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
 
       # Cross-compilation setup: install target and toolchain
       - name: Install cross-compilation dependencies (Linux aarch64)
