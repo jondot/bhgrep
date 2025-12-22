@@ -7,7 +7,7 @@ name: Release
 # Project-specific variables - customize these for your project
 # Note: TAG_PATTERN in the 'on' section must be static (no expressions allowed)
 env:
-  BINARY_NAME: mcp-tap
+  BINARY_NAME: bhgrep
 
 on:
   push:
